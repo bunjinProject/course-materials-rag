@@ -1,9 +1,19 @@
 import chromadb
 from chromadb.config import Settings
+from chromadb.api.types import EmbeddingFunction
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
 from models import Course, CourseChunk
 from sentence_transformers import SentenceTransformer
+
+
+class SentenceTransformerEmbedding(EmbeddingFunction):
+    """Custom embedding function using SentenceTransformers"""
+    def __init__(self, model_name: str):
+        self.model = SentenceTransformer(model_name)
+
+    def __call__(self, texts: List[str]) -> List[List[float]]:
+        return self.model.encode(texts).tolist()
 
 @dataclass
 class SearchResults:
@@ -36,16 +46,15 @@ class VectorStore:
     
     def __init__(self, chroma_path: str, embedding_model: str, max_results: int = 5):
         self.max_results = max_results
-        # Initialize ChromaDB client
-        self.client = chromadb.PersistentClient(
-            path=chroma_path,
-            settings=Settings(anonymized_telemetry=False)
-        )
+        # Initialize ChromaDB client (compatible with chromadb 0.3.x)
+        self.client = chromadb.Client(Settings(
+            chroma_db_impl="duckdb+parquet",
+            persist_directory=chroma_path,
+            anonymized_telemetry=False
+        ))
         
         # Set up sentence transformer embedding function
-        self.embedding_function = chromadb.utils.embedding_functions.SentenceTransformerEmbeddingFunction(
-            model_name=embedding_model
-        )
+        self.embedding_function = SentenceTransformerEmbedding(embedding_model)
         
         # Create collections for different types of data
         self.course_catalog = self._create_collection("course_catalog")  # Course titles/instructors
